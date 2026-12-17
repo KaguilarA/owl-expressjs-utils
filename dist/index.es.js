@@ -1,282 +1,281 @@
-import D from "node:crypto";
-import p, { Schema as H, model as I } from "mongoose";
-import { availableParallelism as P } from "node:os";
-import N from "express-session";
-import U from "connect-mongo";
-import K from "express-rate-limit";
-import C from "bcryptjs";
-const M = (function() {
-  let r, s;
+import T from "node:crypto";
+import g, { Schema as z, model as H } from "mongoose";
+import { availableParallelism as I } from "node:os";
+import P from "express-session";
+import N from "connect-mongo";
+import U from "express-rate-limit";
+import M from "bcryptjs";
+const A = (function() {
+  let o, a;
   function f(l) {
-    const o = Buffer.from(l, "hex");
-    if (!/^[0-9a-fA-F]{64}$/.test(l) || o.length !== 32)
+    const s = Buffer.from(l, "hex");
+    if (!/^[0-9a-fA-F]{64}$/.test(l) || s.length !== 32)
       throw new Error(
         "Encryption key must be a 64-character hexadecimal string (32 bytes)."
       );
-    return o;
-  }
-  function m(l) {
-    r = l;
+    return s;
   }
   function y(l) {
-    s = f(l);
+    o = l;
+  }
+  function p(l) {
+    a = f(l);
   }
   function w() {
-    return s?.length === 32;
+    return a?.length === 32;
   }
-  function $(l) {
+  function b(l) {
     if (l == null) return l;
-    const o = typeof l == "string" ? l : String(l);
-    if (!w() || !s)
+    const s = typeof l == "string" ? l : String(l);
+    if (!w() || !a)
       throw new Error("Encryption key must be configured before encrypting data.");
-    const i = D.randomBytes(12), n = D.createCipheriv(r, s, i);
-    let u = n.update(o, "utf8", "hex");
+    const c = T.randomBytes(12), n = T.createCipheriv(o, a, c);
+    let u = n.update(s, "utf8", "hex");
     u += n.final("hex");
     const S = n.getAuthTag().toString("hex");
-    return `${i.toString("hex")}:${S}:${u}`;
+    return `${c.toString("hex")}:${S}:${u}`;
+  }
+  function $(l) {
+    if (!w() || !a)
+      throw new Error("Encryption key must be configured before decrypting data.");
+    const [s, c, n] = l.split(":");
+    if (!s || !c || !n)
+      throw new Error("Invalid encrypted text format.");
+    const u = Buffer.from(s, "hex"), S = Buffer.from(c, "hex"), O = T.createDecipheriv(o, a, u);
+    O.setAuthTag(S);
+    let m = O.update(n, "hex", "utf8");
+    return m += O.final("utf8"), m;
   }
   function v(l) {
-    if (!w() || !s)
-      throw new Error("Encryption key must be configured before decrypting data.");
-    const [o, i, n] = l.split(":");
-    if (!o || !i || !n)
-      throw new Error("Invalid encrypted text format.");
-    const u = Buffer.from(o, "hex"), S = Buffer.from(i, "hex"), O = D.createDecipheriv(r, s, u);
-    O.setAuthTag(S);
-    let h = O.update(n, "hex", "utf8");
-    return h += O.final("utf8"), h;
-  }
-  function A(l) {
     if (typeof l != "string") return !1;
-    const o = l.split(":");
-    return o.length === 3 && o[0].length === 24 && o[1].length === 32;
+    const s = l.split(":");
+    return s.length === 3 && s[0].length === 24 && s[1].length === 32;
   }
-  return m("aes-256-gcm"), {
-    encrypt: $,
-    decrypt: v,
+  return y("aes-256-gcm"), {
+    encrypt: b,
+    decrypt: $,
     isConfigured: w,
-    isEncrypted: A,
-    setEncryptionAlgorithm: m,
-    setEncryptionKey: y
+    isEncrypted: v,
+    setEncryptionAlgorithm: y,
+    setEncryptionKey: p
   };
-})(), X = async () => {
-  await p.disconnect(), console.log("MongoDB disconnected successfully.");
-}, F = async (r, s = {}) => {
-  if (!r) throw new Error("Mongo db url is not defined");
-  p.set("strictQuery", !0), await p.connect(r, {
+})(), Z = async () => {
+  await g.disconnect(), console.log("MongoDB disconnected successfully.");
+}, X = async (o, a = {}) => {
+  if (!o) throw new Error("Mongo db url is not defined");
+  g.set("strictQuery", !0), await g.connect(o, {
     maxPoolSize: 10,
     minPoolSize: 2,
     serverSelectionTimeoutMS: 1e4,
     socketTimeoutMS: 45e3,
     heartbeatFrequencyMS: 2e3,
     retryWrites: !0,
-    ...s
+    ...a
   }), console.log("MongoDB connected successfully");
-}, V = P();
-function q(r = !1, s = 1) {
-  if (!r) return 1;
-  const f = Number.isInteger(s) && s > 0 ? s : 1;
-  return Math.min(f, Math.max(V, 1));
+}, K = I();
+function F(o = !1, a = 1) {
+  if (!o) return 1;
+  const f = Number.isInteger(a) && a > 0 ? a : 1;
+  return Math.min(f, Math.max(K, 1));
 }
-const ee = { ObjectId: p.Schema.Types.ObjectId, Decimal128: p.Schema.Types.Decimal128 }, te = p.isValidObjectId, ne = async (r, s) => p.connection.transaction(r, s), re = () => p.connection.readyState, L = async (r, s = {}, f = !1) => {
-  if (!p.connection.db) throw new Error("MongoDB is not connected.");
-  return f ? p.connection.db.admin().command(r, s) : p.connection.db.command(r, s);
-}, oe = (r) => {
-  if (!p.connection.db) throw new Error("MongoDB is not connected.");
-  return p.connection.db.collection(r);
-}, se = p.mongo.MongoClient, ae = p.Types.ObjectId, ie = () => {
-  if (!p.connection.db) throw new Error("MongoDB is not connected.");
-  return p.connection.db;
-}, ce = (r, s = {}) => L(r, s, !0), ue = (r) => function(s, f, m) {
-  const y = s.headers.origin;
-  if (y && r.includes(y) && (f.setHeader("Access-Control-Allow-Origin", y), f.setHeader("Access-Control-Allow-Credentials", "true")), f.setHeader(
+const q = { ObjectId: g.Schema.Types.ObjectId, Decimal128: g.Schema.Types.Decimal128 }, ee = g.isValidObjectId, te = async (o, a) => g.connection.transaction(o, a), ne = () => g.connection.readyState, V = async (o, a = {}, f = !1) => {
+  if (!g.connection.db) throw new Error("MongoDB is not connected.");
+  return f ? g.connection.db.admin().command(o, a) : g.connection.db.command(o, a);
+}, re = (o) => {
+  if (!g.connection.db) throw new Error("MongoDB is not connected.");
+  return g.connection.db.collection(o);
+}, oe = g.mongo.MongoClient, se = g.Types.ObjectId, ae = () => {
+  if (!g.connection.db) throw new Error("MongoDB is not connected.");
+  return g.connection.db;
+}, ie = (o, a = {}) => V(o, a, !0), ce = (o) => function(a, f, y) {
+  const p = a.headers.origin;
+  if (p && o.includes(p) && (f.setHeader("Access-Control-Allow-Origin", p), f.setHeader("Access-Control-Allow-Credentials", "true")), f.setHeader(
     "Access-Control-Allow-Methods",
     "GET, POST, PUT, PATCH, DELETE, OPTIONS"
   ), f.setHeader(
     "Access-Control-Allow-Headers",
     "Content-Type, Authorization"
-  ), s.method === "OPTIONS") {
+  ), a.method === "OPTIONS") {
     f.sendStatus(204);
     return;
   }
-  m();
+  y();
 };
-function fe(r, s, f, m, y = {}) {
-  const w = p.connection.getClient(), $ = m ? { mongoUrl: m } : w ? { client: w } : (() => {
+function ue(o, a, f, y, p = {}) {
+  const w = g.connection.getClient(), b = y ? { mongoUrl: y } : w ? { client: w } : (() => {
     throw new Error(
       "MongoDB session store requires a connected Mongoose client or a mongoUrl."
     );
-  })(), v = U.create({
-    ...$,
+  })(), $ = N.create({
+    ...b,
     dbName: f,
     touchAfter: 24 * 3600,
-    crypto: { secret: r }
-  }), { cookie: A, ...l } = y;
-  return N({
-    secret: r,
+    crypto: { secret: o }
+  }), { cookie: v, ...l } = p;
+  return P({
+    secret: o,
     resave: !1,
     saveUninitialized: !1,
     rolling: !0,
     ...l,
-    store: v,
+    store: $,
     cookie: {
-      secure: s === "production",
+      secure: a === "production",
       httpOnly: !0,
       sameSite: "lax",
       maxAge: 1e3 * 60 * 60 * 24,
-      ...A
+      ...v
     }
   });
 }
-const le = (r = {}) => K({
+const fe = (o = {}) => U({
   windowMs: 900 * 1e3,
   limit: 10,
   standardHeaders: "draft-8",
   legacyHeaders: !1,
-  ...r
+  ...o
 });
-function de(r, s, f) {
-  return r.session.userId ? f() : s.status(401).json({
+function le(o, a, f) {
+  return o.session.userId ? f() : a.status(401).json({
     authenticated: !1,
     error: "No autorizado"
   });
 }
-const R = (r, s, f = [], m = [], y = {}) => {
-  if (f.length > 0 && !M.isConfigured())
+const L = (o, a, f = [], y = [], p = {}) => {
+  if (f.length > 0 && !A.isConfigured())
     throw new Error(
       "OwlCrypto.setEncryptionKey must be called before creating a model with encrypted fields."
     );
-  const w = new H(s, {
-    timestamps: y.timestamps ?? !0
+  const w = new z(a, {
+    timestamps: p.timestamps ?? !0
   });
-  function $(e) {
+  function b(e) {
     e && f.forEach((t) => {
-      if (e[t] && M.isEncrypted(e[t]))
+      if (e[t] && A.isEncrypted(e[t]))
         try {
-          e[t] = M.decrypt(e[t]);
-        } catch (a) {
-          const d = a instanceof Error ? a.message : String(a);
-          console.error(`Error decrypting field ${t}:`, d);
+          e[t] = A.decrypt(e[t]);
+        } catch (i) {
+          const r = i instanceof Error ? i.message : String(i);
+          console.error(`Error decrypting field ${t}:`, r);
         }
     });
   }
-  function v(e) {
+  function $(e) {
     return typeof e != "string" ? !1 : /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/.test(e);
   }
-  function A(e) {
+  function v(e) {
     const t = e.split(".");
     if (t.length === 1) return e;
-    let a = null;
-    for (let d = t.length - 1; d >= 0; d--)
-      d === t.length - 1 ? a = { path: t[d] } : a = { path: t[d], populate: a };
-    return a || e;
+    let i = null;
+    for (let r = t.length - 1; r >= 0; r--)
+      r === t.length - 1 ? i = { path: t[r] } : i = { path: t[r], populate: i };
+    return i || e;
   }
-  function l(e, t, a) {
-    e.pre("save", async function(d) {
-      t.forEach((c) => {
-        this.isModified(c) && this[c] && !M.isEncrypted(this[c]) && (this[c] = M.encrypt(this[c]));
+  function l(e, t, i) {
+    e.pre("save", async function() {
+      t.forEach((r) => {
+        this.isModified(r) && this[r] && !A.isEncrypted(this[r]) && (this[r] = A.encrypt(this[r]));
       });
-      for (const c of a)
-        if (this.isModified(c) && this[c] && !v(this[c])) {
-          const g = await C.genSalt(y.bcryptSaltRounds ?? 10);
-          this[c] = await C.hash(this[c], g);
+      for (const r of i)
+        if (this.isModified(r) && this[r] && !$(this[r])) {
+          const d = await M.genSalt(p.bcryptSaltRounds ?? 10);
+          this[r] = await M.hash(this[r], d);
         }
-      d();
     }), e.pre(
       ["findOneAndUpdate", "updateOne", "updateMany"],
-      async function(d) {
-        const c = this.getUpdate();
-        if (!c) return d();
-        t.forEach((g) => {
-          const b = c[g] || c.$set && c.$set[g];
-          if (b && typeof b == "string" && !M.isEncrypted(b)) {
-            const j = M.encrypt(b);
-            c[g] && (c[g] = j), c.$set && c.$set[g] && (c.$set[g] = j);
-          }
-        });
-        for (const g of a) {
-          const b = c[g] || c.$set && c.$set[g];
-          if (b && typeof b == "string" && !v(b)) {
-            const j = await C.genSalt(y.bcryptSaltRounds ?? 10), k = await C.hash(b, j);
-            c[g] && (c[g] = k), c.$set && c.$set[g] && (c.$set[g] = k);
+      async function() {
+        const r = this.getUpdate();
+        if (r) {
+          t.forEach((d) => {
+            const h = r[d] || r.$set && r.$set[d];
+            if (h && typeof h == "string" && !A.isEncrypted(h)) {
+              const C = A.encrypt(h);
+              r[d] && (r[d] = C), r.$set && r.$set[d] && (r.$set[d] = C);
+            }
+          });
+          for (const d of i) {
+            const h = r[d] || r.$set && r.$set[d];
+            if (h && typeof h == "string" && !$(h)) {
+              const C = await M.genSalt(p.bcryptSaltRounds ?? 10), D = await M.hash(h, C);
+              r[d] && (r[d] = D), r.$set && r.$set[d] && (r.$set[d] = D);
+            }
           }
         }
-        d();
       }
-    ), e.post(["find", "findOne", "findOneAndUpdate"], function(d) {
-      d && (Array.isArray(d) ? d.forEach($) : $(d));
+    ), e.post(["find", "findOne", "findOneAndUpdate"], function(r) {
+      r && (Array.isArray(r) ? r.forEach(b) : b(r));
     }), e.set("toJSON", {
-      transform: (d, c) => (t.forEach((g) => delete c[g]), a.forEach((g) => delete c[g]), c)
+      transform: (r, d) => (t.forEach((h) => delete d[h]), i.forEach((h) => delete d[h]), d)
     });
   }
-  function o(e, t) {
-    return t && (Array.isArray(t) ? t.forEach((a) => {
-      typeof a == "string" && a.includes(".") ? e = e.populate(A(a)) : e = e.populate(a);
-    }) : typeof t == "string" && t.includes(".") ? e = e.populate(A(t)) : e = e.populate(t)), e;
+  function s(e, t) {
+    return t && (Array.isArray(t) ? t.forEach((i) => {
+      typeof i == "string" && i.includes(".") ? e = e.populate(v(i)) : e = e.populate(i);
+    }) : typeof t == "string" && t.includes(".") ? e = e.populate(v(t)) : e = e.populate(t)), e;
   }
-  function i(e, t) {
+  function c(e, t) {
     if (t.page && t.pageSize) {
-      const a = (t.page - 1) * t.pageSize;
-      e = e.skip(a).limit(t.pageSize);
+      const i = (t.page - 1) * t.pageSize;
+      e = e.skip(i).limit(t.pageSize);
     } else t.skip !== void 0 && t.limit ? e = e.skip(t.skip).limit(t.limit) : t.limit && (e = e.limit(t.limit));
     return e;
   }
-  (f.length > 0 || m.length > 0) && l(w, f, m);
-  for (const e of y.indexes ?? []) w.index(e.fields, e.options);
-  const n = p.models[r] ?? I(r, w);
+  (f.length > 0 || y.length > 0) && l(w, f, y);
+  for (const e of p.indexes ?? []) w.index(e.fields, e.options);
+  const n = g.models[o] ?? H(o, w);
   function u(e, t) {
-    return t.populate && (e = o(e, t.populate)), t.select && (e = e.select(t.select)), t.sort && (e = e.sort(t.sort)), t.session && (e = e.session(t.session)), t.lean && (e = e.lean()), i(e, t);
+    return t.populate && (e = s(e, t.populate)), t.select && (e = e.select(t.select)), t.sort && (e = e.sort(t.sort)), t.session && (e = e.session(t.session)), t.lean && (e = e.lean()), c(e, t);
   }
-  const S = async (e, t, a) => {
-    if (!m.includes(t))
+  const S = async (e, t, i) => {
+    if (!y.includes(t))
       throw new Error(
         `The field '${t}' is not registered in the hashedFields of this model.`
       );
-    const d = await n.findById(e).select(`+${t}`).lean();
-    return !d || !d[t] ? !1 : await C.compare(a, d[t]);
+    const r = await n.findById(e).select(`+${t}`).lean();
+    return !r || !r[t] ? !1 : await M.compare(i, r[t]);
   }, O = async (e = {}) => {
     let t = n.find();
     return await u(t, e);
-  }, h = async (e, t = {}) => {
-    let a = n.findById(e);
-    return await u(a, t);
+  }, m = async (e, t = {}) => {
+    let i = n.findById(e);
+    return await u(i, t);
   }, E = async (e = {}, t = {}) => {
-    let a = n.findOne(e);
-    return await u(a, t);
-  }, T = async (e = {}, t = {}) => {
-    let a = n.find(e);
-    return await u(a, t);
-  }, B = async (e) => await n.findByIdAndDelete(e), x = async (e, t = {}) => await new n(e).save(t), z = async (e, t, a = {}) => {
-    let d = n.findByIdAndUpdate(e, t, {
+    let i = n.findOne(e);
+    return await u(i, t);
+  }, j = async (e = {}, t = {}) => {
+    let i = n.find(e);
+    return await u(i, t);
+  }, k = async (e) => await n.findByIdAndDelete(e), B = async (e, t = {}) => await new n(e).save(t), x = async (e, t, i = {}) => {
+    let r = n.findByIdAndUpdate(e, t, {
       new: !0,
-      ...a
+      ...i
     });
-    return await u(d, a);
+    return await u(r, i);
   };
   return {
-    modelName: r,
+    modelName: o,
     fieldNames: Object.freeze(Object.keys(n.schema.paths)),
     initialize: async () => {
       await n.init();
     },
     saveMany: async (e, t = {}) => await n.create(e, t),
-    updateWhere: async (e, t, a = {}) => await u(n.findOneAndUpdate(e, t, { new: !0, ...a }), a),
-    updateMany: async (e, t, a = {}) => await n.updateMany(e, t, a),
+    updateWhere: async (e, t, i = {}) => await u(n.findOneAndUpdate(e, t, { new: !0, ...i }), i),
+    updateMany: async (e, t, i = {}) => await n.updateMany(e, t, i),
     deleteMany: async (e, t = {}) => await n.deleteMany(e, t),
     countDocuments: async (e = {}, t = {}) => await n.countDocuments(e).session(t.session ?? null),
     exists: async (e, t = {}) => !!await n.exists(e).session(t.session ?? null),
     aggregate: async (e, t = {}) => await n.aggregate(e).option(t),
     watch: (e = [], t = {}) => n.watch(e, t),
-    delete: B,
+    delete: k,
     compareHash: S,
     getAll: O,
-    getById: h,
-    getByCoincidence: T,
+    getById: m,
+    getByCoincidence: j,
     getOne: E,
-    save: x,
-    update: z
+    save: B,
+    update: x
   };
-}, ge = (r) => R("State", {
+}, de = (o) => L("State", {
   name: {
     type: String,
     required: !0
@@ -287,79 +286,79 @@ const R = (r, s, f = [], m = [], y = {}) => {
   },
   entity: {
     type: String,
-    enum: r,
+    enum: o,
     required: !0
   }
-}), pe = ({ entityId: r, model: s, populatedFields: f = [] }) => {
-  async function m(o, i) {
+}), ge = ({ entityId: o, model: a, populatedFields: f = [] }) => {
+  async function y(s, c) {
     try {
-      const { id: n } = o.params;
-      if (!await s.delete(n)) {
-        i.status(404).json({ message: `${r} not found.` });
+      const { id: n } = s.params;
+      if (!await a.delete(n)) {
+        c.status(404).json({ message: `${o} not found.` });
         return;
       }
-      i.json({ message: `${r} removed.` });
+      c.json({ message: `${o} removed.` });
     } catch (n) {
-      i.status(500).json({
-        message: `${r} remove error.`,
+      c.status(500).json({
+        message: `${o} remove error.`,
         error: n instanceof Error ? n.message : String(n)
       });
     }
   }
-  async function y(o, i) {
+  async function p(s, c) {
     try {
-      const n = o.query.page ? parseInt(o.query.page) : void 0, u = o.query.pageSize ? parseInt(o.query.pageSize) : void 0, S = o.query.limit ? parseInt(o.query.limit) : void 0, O = o.query.skip ? parseInt(o.query.skip) : void 0, h = {
+      const n = s.query.page ? parseInt(s.query.page) : void 0, u = s.query.pageSize ? parseInt(s.query.pageSize) : void 0, S = s.query.limit ? parseInt(s.query.limit) : void 0, O = s.query.skip ? parseInt(s.query.skip) : void 0, m = {
         populate: f
       };
-      n !== void 0 && (h.page = n), u !== void 0 && (h.pageSize = u), S !== void 0 && (h.limit = S), O !== void 0 && (h.skip = O);
-      const E = await s.getAll(h);
-      i.json(E);
+      n !== void 0 && (m.page = n), u !== void 0 && (m.pageSize = u), S !== void 0 && (m.limit = S), O !== void 0 && (m.skip = O);
+      const E = await a.getAll(m);
+      c.json(E);
     } catch (n) {
-      i.status(500).json({
-        message: `${r} list error.`,
+      c.status(500).json({
+        message: `${o} list error.`,
         error: n instanceof Error ? n.message : String(n)
       });
     }
   }
-  async function w(o, i) {
+  async function w(s, c) {
     try {
-      const { id: n } = o.params, u = await s.getById(n, {
+      const { id: n } = s.params, u = await a.getById(n, {
         populate: f
       });
       if (!u) {
-        i.status(404).json({ message: `${r} not found.` });
+        c.status(404).json({ message: `${o} not found.` });
         return;
       }
-      i.json(u);
+      c.json(u);
     } catch (n) {
-      i.status(500).json({
-        message: `${r} search error.`,
+      c.status(500).json({
+        message: `${o} search error.`,
         error: n instanceof Error ? n.message : String(n)
       });
     }
   }
-  async function $(o, i) {
+  async function b(s, c) {
     try {
-      const n = o.query.filter ? JSON.parse(o.query.filter) : o.body, u = await s.getOne(n, {
+      const n = s.query.filter ? JSON.parse(s.query.filter) : s.body, u = await a.getOne(n, {
         populate: f
       });
       if (!u) {
-        i.status(404).json({ message: `${r} not found.` });
+        c.status(404).json({ message: `${o} not found.` });
         return;
       }
-      i.json(u);
+      c.json(u);
     } catch (n) {
-      i.status(500).json({
-        message: `${r} search error.`,
+      c.status(500).json({
+        message: `${o} search error.`,
         error: n instanceof Error ? n.message : String(n)
       });
     }
   }
-  async function v(o, i) {
+  async function $(s, c) {
     try {
-      const { query: n, page: u, pageSize: S, limit: O, skip: h } = o.body;
+      const { query: n, page: u, pageSize: S, limit: O, skip: m } = s.body;
       if (!n) {
-        i.status(400).json({
+        c.status(400).json({
           message: "Search query is required in request body."
         });
         return;
@@ -367,74 +366,74 @@ const R = (r, s, f = [], m = [], y = {}) => {
       const E = {
         populate: f
       };
-      u !== void 0 && (E.page = u), S !== void 0 && (E.pageSize = S), O !== void 0 && (E.limit = O), h !== void 0 && (E.skip = h);
-      const T = await s.getByCoincidence(n, E);
-      i.json(T);
+      u !== void 0 && (E.page = u), S !== void 0 && (E.pageSize = S), O !== void 0 && (E.limit = O), m !== void 0 && (E.skip = m);
+      const j = await a.getByCoincidence(n, E);
+      c.json(j);
     } catch (n) {
-      i.status(500).json({
-        message: `${r} search error.`,
+      c.status(500).json({
+        message: `${o} search error.`,
         error: n instanceof Error ? n.message : String(n)
       });
     }
   }
-  async function A(o, i) {
+  async function v(s, c) {
     try {
-      const n = await s.save(o.body);
-      i.status(201).json(n);
+      const n = await a.save(s.body);
+      c.status(201).json(n);
     } catch (n) {
-      i.status(400).json({
-        message: `${r} register error.`,
+      c.status(400).json({
+        message: `${o} register error.`,
         error: n instanceof Error ? n.message : String(n)
       });
     }
   }
-  async function l(o, i) {
+  async function l(s, c) {
     try {
-      const { id: n } = o.params, u = await s.update(n, o.body, {
+      const { id: n } = s.params, u = await a.update(n, s.body, {
         populate: f
       });
       if (!u) {
-        i.status(404).json({ message: `${r} not found.` });
+        c.status(404).json({ message: `${o} not found.` });
         return;
       }
-      i.json(u);
+      c.json(u);
     } catch (n) {
-      i.status(500).json({
-        message: `${r} error update.`,
+      c.status(500).json({
+        message: `${o} error update.`,
         error: n instanceof Error ? n.message : String(n)
       });
     }
   }
   return {
-    delete: m,
-    getAll: y,
+    delete: y,
+    getAll: p,
     getById: w,
-    getByCoincidence: v,
-    getOne: $,
-    register: A,
+    getByCoincidence: $,
+    getOne: b,
+    register: v,
     update: l
   };
 };
 export {
-  ce as OwlAdminCommand,
-  q as OwlClusterWorkerCount,
-  oe as OwlCollection,
-  pe as OwlController,
-  ue as OwlCors,
-  M as OwlCrypto,
-  ie as OwlDatabase,
-  de as OwlIsAuth,
-  te as OwlIsValidId,
-  R as OwlModel,
-  se as OwlMongoClient,
-  X as OwlMongoClose,
-  L as OwlMongoCommand,
-  F as OwlMongoConnect,
-  re as OwlMongoStatus,
-  ae as OwlObjectId,
-  le as OwlRateLimit,
-  fe as OwlSession,
-  ge as OwlState,
-  ne as OwlTransaction,
-  ee as OwlTypes
+  ie as OwlAdminCommand,
+  F as OwlClusterWorkerCount,
+  re as OwlCollection,
+  ge as OwlController,
+  ce as OwlCors,
+  A as OwlCrypto,
+  ae as OwlDatabase,
+  le as OwlIsAuth,
+  ee as OwlIsValidId,
+  L as OwlModel,
+  oe as OwlMongoClient,
+  Z as OwlMongoClose,
+  V as OwlMongoCommand,
+  X as OwlMongoConnect,
+  ne as OwlMongoStatus,
+  se as OwlObjectId,
+  fe as OwlRateLimit,
+  ue as OwlSession,
+  de as OwlState,
+  te as OwlTransaction,
+  q as OwlTypes
 };

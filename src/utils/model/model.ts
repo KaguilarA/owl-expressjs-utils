@@ -105,7 +105,7 @@ export default <T = any>(
    * @param {string[]} hashFields Fields to hash.
    */
   function setupSecurityHooks(schema: Schema<any>, encFields: string[], hashFields: string[]): void {
-    schema.pre("save", async function (this: any, next: any) {
+    schema.pre("save", async function (this: any) {
       encFields.forEach((field: string) => {
         if (
           this.isModified(field) &&
@@ -126,14 +126,13 @@ export default <T = any>(
           this[field] = await bcrypt.hash(this[field], salt);
         }
       }
-      next();
     });
 
     schema.pre(
       ["findOneAndUpdate", "updateOne", "updateMany"],
-      async function (this: any, next: any) {
+      async function (this: any) {
         const update = this.getUpdate();
-        if (!update) return next();
+        if (!update) return;
 
         encFields.forEach((field: string) => {
           const val = update[field] || (update.$set && update.$set[field]);
@@ -155,8 +154,7 @@ export default <T = any>(
               update.$set[field] = hashedVal;
           }
         }
-        next();
-      },
+        },
     );
 
     schema.post(["find", "findOne", "findOneAndUpdate"], function (this: any, result: any): void {
